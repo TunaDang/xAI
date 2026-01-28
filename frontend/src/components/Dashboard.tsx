@@ -12,16 +12,22 @@ export default function Dashboard() {
   const [error, setError] = useState<string | null>(null)
   const [ingesting, setIngesting] = useState(false)
   const [analyzing, setAnalyzing] = useState(false)
+  const [showAnalysisModal, setShowAnalysisModal] = useState(false)
+  const [selectedModel, setSelectedModel] = useState('grok')
+  const [selectedPrompt, setSelectedPrompt] = useState('zero_shot')
 
   useEffect(() => {
     loadData()
+    // Auto-refresh every 5 seconds
+    const interval = setInterval(loadData, 5000)
+    return () => clearInterval(interval)
   }, [])
 
   const loadData = async () => {
     try {
       setLoading(true)
       const [dashboardRes, jobsRes] = await Promise.all([
-        analysisApi.getDashboard(),
+        analysisApi.getDashboard(3650),
         analysisApi.listJobs(),
       ])
       setDashboard(dashboardRes.data)
@@ -50,7 +56,8 @@ export default function Dashboard() {
   const handleAnalyze = async () => {
     try {
       setAnalyzing(true)
-      await analysisApi.createJob('grok', 'zero_shot')
+      setShowAnalysisModal(false)
+      await analysisApi.createJob(selectedModel, selectedPrompt)
       await loadData()
     } catch (err) {
       setError('Failed to start analysis')
@@ -99,7 +106,7 @@ export default function Dashboard() {
             {ingesting ? 'Ingesting...' : 'Ingest Data'}
           </button>
           <button
-            onClick={handleAnalyze}
+            onClick={() => setShowAnalysisModal(true)}
             disabled={analyzing}
             className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
           >
@@ -287,6 +294,9 @@ export default function Dashboard() {
                     </td>
                     <td className="px-4 py-3 text-sm text-gray-600">
                       {job.processed_conversations} / {job.total_conversations}
+                      {job.failed_conversations > 0 && (
+                        <span className="ml-2 text-red-600">({job.failed_conversations} failed)</span>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-sm text-gray-600">
                       {new Date(job.created_at).toLocaleString()}
@@ -302,6 +312,69 @@ export default function Dashboard() {
           </div>
         )}
       </div>
+
+      {/* Analysis Configuration Modal */}
+      {showAnalysisModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4">
+            <h2 className="text-xl font-bold mb-4">Configure Analysis</h2>
+
+            <div className="space-y-4">
+              {/* Model selection */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Model
+                </label>
+                <select
+                  value={selectedModel}
+                  onChange={(e) => setSelectedModel(e.target.value)}
+                  className="w-full border rounded-lg px-3 py-2"
+                >
+                  <option value="grok">Grok (xAI)</option>
+                  <option value="gemini">Gemini (Google)</option>
+                  <option value="ensemble">Ensemble (Grok + Gemini)</option>
+                </select>
+              </div>
+
+              {/* Prompt version selection */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Prompt Strategy
+                </label>
+                <select
+                  value={selectedPrompt}
+                  onChange={(e) => setSelectedPrompt(e.target.value)}
+                  className="w-full border rounded-lg px-3 py-2"
+                >
+                  <option value="zero_shot">Zero-shot (Direct analysis)</option>
+                  <option value="few_shot">Few-shot (With examples)</option>
+                  <option value="chain_of_thought">Chain of Thought (Step-by-step)</option>
+                </select>
+              </div>
+
+              <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-sm text-blue-800">
+                This will analyze all unanalyzed conversations with the selected model and prompt.
+              </div>
+            </div>
+
+            {/* Actions */}
+            <div className="flex justify-end space-x-3 mt-6">
+              <button
+                onClick={() => setShowAnalysisModal(false)}
+                className="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleAnalyze}
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+              >
+                Start Analysis
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
